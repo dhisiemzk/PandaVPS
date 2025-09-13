@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>PandaVPS — Оплата TON</title>
+  <style>
+    body{font-family:Inter,Arial,sans-serif;background:#0b1220;color:#e6eef8;padding:20px}
+    .card{max-width:780px;margin:0 auto;background:#081026;padding:20px;border-radius:10px}
+    input,button{padding:10px;border-radius:8px;border:1px solid #21324a;background:#071225;color:#eef;margin-top:8px}
+    .row{display:flex;gap:8px}
+    .qr{margin-top:12px}
+    a.btn{display:inline-block;padding:10px 14px;border-radius:8px;background:#1f6feb;color:#fff;text-decoration:none;margin-top:10px}
+    table{width:100%;margin-top:12px;border-collapse:collapse}
+    th,td{padding:8px;border-bottom:1px solid #132033;text-align:left}
+    small{color:#92a8d1}
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>PandaVPS — Пополнение баланса</h1>
+    <p><small>Прием на адрес: <strong><%= tonAddress %></strong></small></p>
+
+    <form id="payForm">
+      <label>Сумма (TON)</label>
+      <input id="amount" type="number" step="0.01" value="0.1" required>
+      <label>ID пользователя</label>
+      <input id="userid" type="text" value="" required>
+      <div class="row">
+        <button id="createBtn" type="submit">Сгенерировать ссылку</button>
+        <button id="historyBtn" type="button">Показать историю</button>
+      </div>
+    </form>
+
+    <div id="result" style="margin-top:12px;display:none">
+      <p>Ссылка для оплаты (откроется в Tonkeeper):</p>
+      <div id="links"></div>
+      <div class="qr" id="qrcode"></div>
+      <p><a id="checkBtn" class="btn" href="#">Проверить платеж</a></p>
+    </div>
+
+    <div id="history" style="display:none">
+      <h3>История платежей</h3>
+      <table id="histTable">
+        <thead><tr><th>ID</th><th>USERID</th><th>AMOUNT</th><th>STATUS</th><th>TIME</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </div>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <script>
+    document.getElementById('payForm').addEventListener('submit', async (e)=>{
+      e.preventDefault();
+      const amount = document.getElementById('amount').value;
+      const userid = document.getElementById('userid').value.trim();
+      if(!userid){ alert('Введите userid'); return; }
+      const res = await fetch('/api/create-payment', {
+        method:'POST',
+        headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({ amount, userid })
+      });
+      const data = await res.json();
+      if(data.error){ alert('Ошибка: '+data.error); return; }
+
+      document.getElementById('result').style.display = 'block';
+      const links = document.getElementById('links');
+      links.innerHTML = `<div><a href="${data.httpsLink}" target="_blank">Оплатить (web Tonkeeper)</a></div>
+                         <div style="margin-top:6px"><a href="${data.tonLink}">Открыть в приложении (ton://)</a></div>
+                         <div style="margin-top:6px"><small>Order ID: ${data.orderId}</small></div>`;
+      // QR
+      const qrContainer = document.getElementById('qrcode');
+      qrContainer.innerHTML = '';
+      new QRCode(qrContainer, { text: data.httpsLink, width:180, height:180 });
+
+      const checkBtn = document.getElementById('checkBtn');
+      checkBtn.href = '#';
+      checkBtn.onclick = async (ev)=> {
+        ev.preventDefault();
+        checkBtn.innerText = 'Проверка...';
+        const r = await fetch('/api/check-payment?orderId='+encodeURIComponent(data.orderId));
+        const j = await r.json();
+        alert('Статус: ' + (j.status || 'unknown'));
+        checkBtn.innerText = 'Проверить платеж';
+      };
+    });
+
+    document.getElementById('historyBtn').addEventListener('click', async ()=>{
+      const h = document.getElementById('history');
+      const tbody = document.querySelector('#histTable tbody');
+      tbody.innerHTML = '';
+      const r = await fetch('/api/payments');
+      const j = await r.json();
+      if(j.payments){
+        j.payments.forEach(p=>{
+          const tr = document.createElement('tr');
+          tr.innerHTML = `<td>${p.id}</td><td>${p.userid}</td><td>${p.amount}</td><td>${p.status}</td><td>${new Date(p.created_at).toLocaleString()}</td>`;
+          tbody.appendChild(tr);
+        });
+        h.style.display = 'block';
+      } else {
+        alert('Нет данных');
+      }
+    });
+  </script>
+</body>
+</html>

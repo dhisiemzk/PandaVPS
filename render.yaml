@@ -1,0 +1,16 @@
+services:
+  - type: web
+    name: da
+    env: node
+    plan: free
+    buildCommand: "cd backend && npm install"
+    startCommand: "node backend/server.js"
+    envVars:
+      - key: PORT
+        value: 8080
+      - key: TON_ADDRESS
+        sync: false
+      - key: TONCENTER_API_KEY
+        sync: false
+      - key: ADMIN_TOKEN
+        sync: false
